@@ -1,0 +1,25 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: seat
+          POSTGRES_PASSWORD: seat
+          POSTGRES_DB: seattest
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U seat" --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Tests (SQLite + the 100-thread race on real Postgres)
+        env:
+          PG_TEST_URL: postgresql+psycopg2://seat:seat@localhost:5432/seattest
+        run: pytest -q

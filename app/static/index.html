@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SeatRush: flash-sale seat booking</title><link rel="icon" href="data:,">
+<style>
+  :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--ink:#e8eaed;--muted:#9aa0a6;--free:#2b3240;--mine:#1a73e8;
+        --held:#f9ab00;--booked:#d93025;--good:#34a853}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:1100px;margin:0 auto;padding:20px 16px}
+  h1{margin:0;font-size:22px}p.sub{color:var(--muted);margin:4px 0 16px}
+  .grid{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  input,button,select{font:inherit}input{background:#0f1115;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  button{border:0;border-radius:8px;padding:9px 14px;background:var(--mine);color:#fff;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}button:disabled{opacity:.45;cursor:default}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .screen{height:8px;border-radius:0 0 50% 50%/0 0 100% 100%;background:linear-gradient(#8ab4f8,transparent);margin:4px auto 4px;width:80%}
+  .screenlbl{text-align:center;color:var(--muted);font-size:12px;margin-bottom:12px;letter-spacing:.2em}
+  #map{display:grid;gap:6px;justify-content:center}
+  .seat{width:34px;height:30px;border-radius:7px 7px 4px 4px;background:var(--free);border:0;padding:0;color:#cfd3da;font-size:11px;
+        cursor:pointer;transition:transform .15s, background .2s}
+  .seat:hover:not(:disabled){transform:translateY(-2px)}
+  .seat.held{background:var(--held);color:#202124}.seat.mine{background:var(--mine);color:#fff}
+  .seat.booked{background:var(--booked);color:#fff;cursor:not-allowed}.seat.picked{outline:2px solid #fff}
+  .seat.flash{animation:flash .6s}@keyframes flash{from{transform:scale(1.25)}to{transform:scale(1)}}
+  .rl{color:var(--muted);font-size:12px;width:18px;text-align:center;align-self:center}
+  .legend{display:flex;gap:14px;justify-content:center;margin-top:12px;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px}
+  .stat{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+  .stat b{display:block;font-size:22px}.stat small{color:var(--muted)}
+  .timer{font-variant-numeric:tabular-nums;font-weight:700;color:var(--held)}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#303134;padding:10px 16px;border-radius:8px;
+         box-shadow:0 4px 16px #0008;display:none;max-width:90%}
+  .feed{max-height:180px;overflow:auto;font-size:13px;color:var(--muted)}.feed div{padding:2px 0}
+  .bot{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+  .pill{font-size:11px;border-radius:99px;padding:2px 8px;background:#3c4043}.pill.likely_bot{background:var(--booked)}
+  .pill.suspicious{background:var(--held);color:#202124}
+  .tabs button{background:transparent;border:1px solid var(--line);color:var(--muted);padding:7px 11px;font-size:14px}.tabs button.on{background:var(--mine);color:#fff;border-color:var(--mine)}
+  .race{font-size:14px}.race .big{font-size:20px;font-weight:700}
+  .ok{color:var(--good)}.bad{color:#f28b82}small{color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:13px}td{padding:3px 4px;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body><main>
+<h1>SeatRush</h1>
+<p class="sub">A flash-sale seat booking system: hundreds of people click "Book" at the same second, and no seat is ever sold twice.</p>
+
+<div class="grid">
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <div><b id="showName">Loading…</b> <small id="viewers"></small></div>
+      <div class="row"><input id="me" placeholder="Your name" maxlength="40" style="width:150px"></div>
+    </div>
+    <div class="screen" style="margin-top:14px"></div><div class="screenlbl">STAGE</div>
+    <div id="map"></div>
+    <div class="legend"><span><i style="background:var(--free)"></i>Free</span><span><i style="background:var(--mine)"></i>Your hold</span>
+      <span><i style="background:var(--held)"></i>Held by someone</span><span><i style="background:var(--booked)"></i>Booked</span></div>
+    <div class="row" style="margin-top:14px;justify-content:space-between">
+      <div id="sel"><small>Tap free seats to pick them (max 6).</small></div>
+      <div class="row"><span class="timer" id="timer"></span>
+        <button id="holdBtn" disabled>Hold seats</button><button id="payBtn" disabled>Pay &amp; book</button>
+        <button id="relBtn" class="ghost" disabled>Release</button></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row tabs"><button class="on" data-tab="live">Live dashboard</button><button data-tab="race">Race demo</button><button data-tab="how">How it works</button></div>
+    <div id="tab-live" style="margin-top:12px">
+      <div class="stat"><div><b id="sFree">-</b><small>free</small></div><div><b id="sHeld">-</b><small>held</small></div>
+        <div><b id="sBooked">-</b><small>booked</small></div><div><b id="sDouble">-</b><small>double-booked</small></div></div>
+      <p style="margin:14px 0 4px"><b>Live activity</b></p><div class="feed" id="feed"></div>
+      <div class="row" style="margin-top:12px;justify-content:space-between"><b>Bot watch</b>
+        <div class="row"><button class="ghost" id="scanBtn">Scan</button><button class="ghost" id="explainBtn">Explain with AI</button></div></div>
+      <div id="bots"><small>Rules score each customer's behaviour; AI explains the result in plain English.</small></div>
+      <p style="margin:14px 0 4px"><b>Seat story</b> <small>(click a booked seat while holding Alt, or type)</small></p>
+      <div class="row"><input id="tlSeat" placeholder="e.g. A5" style="width:90px"><button class="ghost" id="tlBtn">Who got it?</button></div>
+      <div id="tl" style="margin-top:6px;font-size:13px"></div>
+    </div>
+    <div id="tab-race" class="hidden" style="margin-top:12px;display:none">
+      <p class="race">Fire <b>20 buyers at the same single seat</b> at the same moment, and compare:</p>
+      <div class="row"><button id="raceSafe">Safe mode (atomic update)</button><button id="raceNaive" class="ghost">Naive mode (check, then write)</button></div>
+      <div id="raceOut" class="race" style="margin-top:12px"></div>
+      <p><small>Naive mode is the classic bug: each request checks "is the seat free?", does some work, then writes.
+        Several requests pass the check before any of them writes. Safe mode does the check and the write in ONE
+        database statement, so the database lets exactly one win.</small></p>
+    </div>
+    <div id="tab-how" style="margin-top:12px;display:none;font-size:14px;line-height:1.5">
+      <ol>
+        <li><b>Pick seats</b> → <b>Hold</b>: the seats are yours for 5 minutes (everyone else sees them turn yellow instantly).</li>
+        <li><b>Pay &amp; book</b> before the timer ends: they turn red for everyone. If you don't pay, the hold expires and the seats go back on sale.</li>
+        <li>If two people click the same seat at the same moment, only one gets it; the other gets "Sorry, someone just took A5".</li>
+        <li>Clicking Pay twice never creates two bookings (idempotency key).</li>
+      </ol>
+      <small>Open this page in two browser windows with different names to see live sync.</small>
+    </div>
+  </section>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let show = null, seats = {}, picked = new Set(), myExpires = null, ws = null, tick = null;
+const tabId = Math.random().toString(36).slice(2, 10);
+const esc = s => String(s ?? "").replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+$("me").value = localStorage.getItem("seatrush-name") || "Guest" + Math.floor(Math.random() * 900 + 100);
+$("me").oninput = () => { localStorage.setItem("seatrush-name", $("me").value.trim()); render(); };
+const me = () => $("me").value.trim() || "Guest";
+const H = () => ({"Content-Type": "application/json", "X-User": me(), "X-Client": tabId});
+function toast(t, ms = 2600) { $("toast").textContent = t; $("toast").style.display = "block"; clearTimeout(toast.h); toast.h = setTimeout(() => $("toast").style.display = "none", ms); }
+async function api(path, body, method = body ? "POST" : "GET") {
+  const r = await fetch(path, {method, headers: H(), body: body ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const d = j.detail; throw new Error(typeof d === "string" ? d : d?.message || r.statusText); }
+  return j;
+}
+function feed(t) { const d = document.createElement("div"); d.textContent = new Date().toLocaleTimeString() + "  " + t; $("feed").prepend(d); while ($("feed").children.length > 60) $("feed").lastChild.remove(); }
+
+async function load() {
+  const shows = await api("/api/shows"); const want = +new URLSearchParams(location.search).get("show"); const first = shows.find(s => s.id === want) || shows.find(s => s.name.startsWith("Flash Sale")) || shows[0];
+  const data = await api(`/api/shows/${first.id}/seats`);
+  show = data.show; seats = {}; data.seats.forEach(s => seats[s.label] = s);
+  $("showName").textContent = show.name; $("viewers").textContent = `${data.viewers + 1} watching`;
+  $("map").style.gridTemplateColumns = `18px repeat(${show.cols}, 34px)`;
+  myExpires = Math.max(0, ...Object.values(seats).filter(s => s.status === "held" && s.held_by === me()).map(s => s.expires_at)) || null;
+  render(); connect(); refreshStats();
+}
+function render() {
+  const m = $("map"); m.innerHTML = "";
+  for (let r = 0; r < show.rows; r++) {
+    const rl = document.createElement("div"); rl.className = "rl"; rl.textContent = String.fromCharCode(65 + r); m.appendChild(rl);
+    for (let c = 1; c <= show.cols; c++) {
+      const lab = String.fromCharCode(65 + r) + c, s = seats[lab], b = document.createElement("button");
+      const mine = s.status === "held" && s.held_by === me();
+      b.className = "seat " + (mine ? "mine" : s.status) + (picked.has(lab) ? " picked" : "") + (s._flash ? " flash" : "");
+      b.textContent = c; b.title = lab + (s.status !== "free" ? ` (${s.status}${s.held_by ? " by " + s.held_by : ""})` : "");
+      b.onclick = e => {
+        if (e.altKey && s.status !== "free") { $("tlSeat").value = lab; timeline(); return; }
+        if (s.status === "booked" || (s.status === "held" && !mine)) { toast(`${lab} is ${s.status === "booked" ? "already booked" : "held by someone else"}`); return; }
+        picked.has(lab) ? picked.delete(lab) : picked.size < 6 && picked.add(lab); render();
+      };
+      s._flash = false; m.appendChild(b);
+    }
+  }
+  const mineHeld = Object.values(seats).filter(s => s.status === "held" && s.held_by === me()).map(s => s.label);
+  $("sel").innerHTML = picked.size ? `Picked: <b>${[...picked].join(", ")}</b>` : mineHeld.length ? `Holding: <b>${mineHeld.join(", ")}</b>` : "<small>Tap free seats to pick them (max 6).</small>";
+  $("holdBtn").disabled = !picked.size; $("payBtn").disabled = !mineHeld.length; $("relBtn").disabled = !mineHeld.length;
+  clearInterval(tick);
+  if (mineHeld.length && myExpires) { const t = () => { const s = Math.max(0, Math.round(myExpires - Date.now() / 1000)); $("timer").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} left`; if (!s) { $("timer").textContent = "expired"; } }; t(); tick = setInterval(t, 1000); }
+  else $("timer").textContent = "";
+}
+function connect() {
+  if (ws) ws.close();
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/shows/${show.id}`);
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === "reset") return load();
+    for (const c of m.changes) {
+      const prev = seats[c.label]?.status; seats[c.label] = {...seats[c.label], ...c, _flash: true};
+      if (prev !== c.status) feed(`${c.label} → ${c.status}${c.held_by ? " (" + c.held_by + ")" : ""}`);
+    }
+    render(); refreshStats();
+  };
+  ws.onopen = () => { ws.ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 20000); };
+  ws.onclose = () => { clearInterval(ws.ping); setTimeout(() => show && connect(), 1500); };
+}
+$("holdBtn").onclick = async () => {
+  try { const r = await api(`/api/shows/${show.id}/hold`, {seats: [...picked]}); myExpires = r.expires_at; picked.clear(); toast(`Held ${r.held.join(", ")} for 5 minutes. Pay before the timer ends.`); }
+  catch (e) { toast(e.message, 4000); picked.clear(); }
+  render();
+};
+$("payBtn").onclick = async () => {
+  const mine = Object.values(seats).filter(s => s.status === "held" && s.held_by === me()).map(s => s.label);
+  const key = sessionStorage.getItem("pay-key") || crypto.randomUUID(); sessionStorage.setItem("pay-key", key);
+  $("payBtn").disabled = true;
+  try { const r = await api(`/api/shows/${show.id}/book`, {seats: mine, idempotency_key: key}); toast(`Booked ${r.seats.join(", ")}! Booking #${r.booking_id}`); sessionStorage.removeItem("pay-key"); myExpires = null; }
+  catch (e) { toast(e.message, 4000); }
+  render();
+};
+$("relBtn").onclick = async () => {
+  const mine = Object.values(seats).filter(s => s.status === "held" && s.held_by === me()).map(s => s.label);
+  try { await api(`/api/shows/${show.id}/release`, {seats: mine}); myExpires = null; } catch (e) { toast(e.message); }
+};
+let statsT = 0;
+async function refreshStats() {
+  if (Date.now() - statsT < 700) return; statsT = Date.now();
+  const s = await api(`/api/shows/${show.id}/stats`);
+  $("sFree").textContent = s.free; $("sHeld").textContent = s.held; $("sBooked").textContent = s.booked;
+  $("sDouble").textContent = s.double_bookings.length; $("sDouble").className = s.double_bookings.length ? "bad" : "ok";
+}
+async function scan(explain) {
+  $("bots").innerHTML = "<small>" + (explain ? "Asking AI…" : "Scanning…") + "</small>";
+  const list = await api(`/api/shows/${show.id}/suspicious${explain ? "?explain=1" : ""}`);
+  $("bots").innerHTML = list.length ? list.map(b => `<div class="bot"><div class="row" style="justify-content:space-between"><b>${esc(b.user)}</b>
+     <span><span class="pill ${b.verdict}">${b.verdict.replace("_", " ")}</span> <small>risk ${b.risk}/100</small></span></div>
+     <div style="margin-top:6px;font-size:13px">${esc(b.explanation)}</div><small>explained by ${b.explained_by}</small></div>`).join("")
+    : "<small>No suspicious customers. Run the load test to see bots get caught.</small>";
+}
+$("scanBtn").onclick = () => scan(false); $("explainBtn").onclick = () => scan(true);
+async function timeline() {
+  const lab = $("tlSeat").value.trim(); if (!lab) return;
+  const t = await api(`/api/shows/${show.id}/seats/${encodeURIComponent(lab)}/timeline`);
+  $("tl").innerHTML = `<b>${esc(t.story)}</b>` + (t.lines ? "<br>" + t.lines.slice(0, 12).map(esc).join("<br>") : "");
+}
+$("tlBtn").onclick = timeline;
+
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  ["live", "race", "how"].forEach(t => $("tab-" + t).style.display = t === b.dataset.tab ? "" : "none");
+});
+
+async function race(mode) {
+  $("raceOut").innerHTML = "Firing 20 buyers…"; ["raceSafe", "raceNaive"].forEach(id => $(id).disabled = true);
+  try {
+    const s = await (await fetch("/api/shows", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: `Race demo (${mode})`, rows: 1, cols: 1})})).json();
+    const buyer = async i => {
+      const h = {"Content-Type": "application/json", "X-User": `buyer${i}`, "X-Client": `race${i}`};
+      const post = (p, b) => fetch(`/api/shows/${s.id}/${p}`, {method: "POST", headers: h, body: JSON.stringify(b)});
+      if (mode === "naive") return (await post("book_naive", {seats: ["A1"], idempotency_key: crypto.randomUUID()})).ok;
+      if (!(await post("hold", {seats: ["A1"]})).ok) return false;
+      return (await post("book", {seats: ["A1"], idempotency_key: crypto.randomUUID()})).ok;
+    };
+    const t0 = performance.now(); const res = await Promise.all([...Array(20).keys()].map(buyer)); const ms = Math.round(performance.now() - t0);
+    const st = await (await fetch(`/api/shows/${s.id}/stats`)).json(); const wins = res.filter(Boolean).length;
+    $("raceOut").innerHTML = `<div class="big ${st.tickets_sold > 1 ? "bad" : "ok"}">${mode === "safe" ? "Safe" : "Naive"}: ${st.tickets_sold} ticket${st.tickets_sold === 1 ? "" : "s"} sold for 1 seat</div>
+      ${wins} of 20 buyers were told "booked" · ${ms} ms · ${st.tickets_sold > 1 ? "❌ the same seat was sold " + st.tickets_sold + " times" : "✅ exactly one winner, everyone else got a clear 'sorry'"}`;
+  } catch (e) { $("raceOut").textContent = "Race failed: " + e.message; }
+  ["raceSafe", "raceNaive"].forEach(id => $(id).disabled = false);
+}
+$("raceSafe").onclick = () => race("safe"); $("raceNaive").onclick = () => race("naive");
+load().catch(e => toast("Could not load: " + e.message, 6000));
+</script>
+</main></body></html>

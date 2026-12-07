@@ -1,0 +1,35 @@
+{
+  "mode": "safe",
+  "users": 1000,
+  "bots": 3,
+  "seats": 50,
+  "requests": 2974,
+  "wall_s": 14.52,
+  "req_per_s": 204.8,
+  "p50_ms": 1444.2,
+  "p95_ms": 11034.2,
+  "p99_ms": 12669.1,
+  "mean_ms": 3186.2,
+  "tickets_sold": 50,
+  "seats_marked_booked": 50,
+  "double_booked_seats": 0,
+  "customers_booked": 38,
+  "server_errors": 0,
+  "flagged_users": [
+    [
+      "bot2",
+      "likely_bot",
+      100
+    ],
+    [
+      "bot0",
+      "likely_bot",
+      100
+    ],
+    [
+      "bot1",
+      "likely_bot",
+      100
+    ]
+  ]
+}
