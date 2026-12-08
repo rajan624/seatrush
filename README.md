@@ -1,5 +1,9 @@
 # SeatRush
 
+**Live demo:** https://seatrush-e0lz.onrender.com
+
+_Free hosting: the first request after a quiet spell can take about a minute, and demo data resets on restart (the live copy uses SQLite)._
+
 A flash-sale seat booking backend. Hundreds of people click "Book" on the same seats in the same second, and **no seat is ever sold twice**. It includes a live seat map, a "race demo" that shows the classic overselling bug next to the fix, and a bot detector that uses AI to explain why a customer looks like a bot.
 
 ![Live seat map during a 1000-user load test](docs/07-load-test-live.png)
